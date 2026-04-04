@@ -1277,6 +1277,15 @@ function saveSession() {
     setTimeout(() => { btn.textContent = '💾 기록 저장'; btn.classList.remove('saved'); }, 2000);
   }
   showToast('💾', '기록이 저장되었습니다');
+  setTimeout(async () => {
+    const ok = await showConfirm('초기화', '저장 완료! 참석자를 초기화하고 새 모임을 준비할까요?', '초기화', false);
+    if (!ok) return;
+    attendance = {}; feeItems = {}; paidMap = {};
+    sessionDate = todayStr();
+    document.getElementById('session-date').value = sessionDate;
+    renderSession();
+    showToast('🔄', '초기화 완료');
+  }, 500);
 }
 
 async function resetSession() {
@@ -1479,7 +1488,10 @@ function renderHistory() {
         <span class="history-status ${allPaid?'complete':'pending'}">
           ${allPaid ? '✓ 완납' : '미납 ' + fmt(remaining)}
         </span>
-        ${!isEditing ? `<button class="btn-del-history" onclick="event.stopPropagation();deleteHistory(${session.id})" title="삭제">🗑</button>` : ''}
+        ${!isEditing ? `
+          <button class="btn-del-history" onclick="event.stopPropagation();enterHistoryEdit(${session.id})" title="수정" style="color:var(--accent)">✏️</button>
+          <button class="btn-del-history" onclick="event.stopPropagation();deleteHistory(${session.id})" title="삭제">🗑</button>
+        ` : `<span style="font-size:12px;font-weight:600;color:var(--accent);padding:4px 8px">수정 중</span>`}
         <span class="chevron" id="chev-${session.id}">▼</span>
       </div>
       <div class="history-body${isEditing?' editing':''}" id="hbody-${session.id}">${bodyContent}</div>
@@ -1507,14 +1519,15 @@ function renderHistoryViewBody(session, attendees, total) {
       if (f.key === 'game' && hasCapsule) return false;
       return true;
     }).map(f => `<span class="tag" style="background:${f.color}20;color:${f.color}">${f.label}</span>`).join('');
+    const esc = name.replace(/'/g, "\\'");
     return `<div class="history-row">
       <div>
         <div style="font-size:14px;color:var(--text2);font-weight:500;display:flex;align-items:center;gap:6px">
-          <span style="font-size:11px">${paid?'✅':'⏳'}</span> ${name}
+          <span style="font-size:11px;cursor:pointer" onclick="event.stopPropagation();toggleViewPaid(${session.id},'${esc}')">${paid?'✅':'⏳'}</span> ${name}
         </div>
         <div class="history-tags">${tags}</div>
       </div>
-      <span style="font-weight:700;font-size:14px;color:${paid?'var(--green)':'var(--text)'};font-variant-numeric:tabular-nums">${fmt(t)}</span>
+      <span style="font-weight:700;font-size:14px;cursor:pointer;color:${paid?'var(--green)':'var(--text)'};font-variant-numeric:tabular-nums" onclick="event.stopPropagation();toggleViewPaid(${session.id},'${esc}')">${fmt(t)}</span>
     </div>`;
   }).join('');
 
@@ -1674,6 +1687,29 @@ function updateHistoryEditBody(id) {
   if (!session) return;
   const body = document.getElementById('hbody-' + id);
   if (body) body.innerHTML = renderHistoryEditBody(session);
+}
+
+function toggleViewPaid(sessionId, name) {
+  const session = history.find(s => s.id === sessionId);
+  if (!session) return;
+  session.paid[name] = !session.paid[name];
+  save('bowling_history', history);
+  // 해당 카드 바디만 업데이트
+  const attendees = Object.keys(session.attendance).filter(k => session.attendance[k]);
+  const total = attendees.reduce((s,n) => s + calcTotal(session.fees[n]||{}), 0);
+  const body = document.getElementById('hbody-' + sessionId);
+  if (body) body.innerHTML = renderHistoryViewBody(session, attendees, total);
+  // 헤더 상태 배지 업데이트
+  const paidTotal = attendees.filter(n=>session.paid[n]).reduce((s,n) => s + calcTotal(session.fees[n]||{}), 0);
+  const allPaid = total > 0 && paidTotal === total;
+  const remaining = total - paidTotal;
+  const card = body.closest('.history-card');
+  const badge = card.querySelector('.history-status');
+  if (badge) {
+    badge.className = `history-status ${allPaid?'complete':'pending'}`;
+    badge.innerHTML = allPaid ? '✓ 완납' : '미납 ' + fmt(remaining);
+  }
+  showToast(session.paid[name] ? '✅' : '⏳', `${name} ${session.paid[name] ? '완납' : '미납'} 처리`);
 }
 
 function toggleHistory(id) {
