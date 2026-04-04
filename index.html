@@ -853,6 +853,52 @@
   .modal-btn.danger { background: var(--red); color: #fff; }
   .modal-btn.cancel { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
 
+  /* ─── Member Chip Selector ─── */
+  .member-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 0 8px;
+  }
+  .member-chip {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text2);
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    white-space: nowrap;
+  }
+  .member-chip:active { transform: scale(0.95); }
+  .member-chip.selected {
+    background: rgba(99,102,241,0.15);
+    border-color: rgba(99,102,241,0.4);
+    color: var(--accent);
+  }
+
+  /* ─── History Groups ─── */
+  .history-group-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text3);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 12px 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-top: 0.5px solid var(--border);
+    margin-top: 4px;
+  }
+  .history-group-title:first-child { border-top: none; margin-top: 0; }
+  .history-body.open.editing { max-height: 2000px; }
+  .history-edit-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+  .history-edit-chips .member-chip { padding: 6px 12px; font-size: 13px; }
+
   ::-webkit-scrollbar { width: 0; }
 </style>
 </head>
@@ -876,7 +922,7 @@
       <div class="fee-legend-grid" id="legend-grid"></div>
       <div class="fee-legend-note">※ 캡슐 2조/3조 선택 시 게임비가 자동 제외됩니다</div>
     </div>
-    <div class="section-title">참석 체크</div>
+    <div class="section-title">참석 회원 선택</div>
     <div id="member-cards"></div>
     <div id="summary-box"></div>
   </div>
@@ -1047,6 +1093,40 @@ function initLegend() {
   }).join('');
 }
 
+// Fee Grid Builder (shared between session & history edit)
+function buildFeeGrid(name, items, onToggle) {
+  const hasCapsule = items.capsule2 || items.capsule3;
+  return FEES.map(f => {
+    const isChecked = !!items[f.key];
+    const isRequired = REQUIRED_KEYS.has(f.key);
+    const isGameInCapsule = f.key === 'game' && hasCapsule;
+    if (isRequired) {
+      if (isGameInCapsule) {
+        return `<button class="fee-btn disabled" style="background:rgba(255,255,255,0.02);border-color:var(--border);">
+          <div class="fee-btn-label" style="color:var(--text3)">🎳 ${f.label}</div>
+          <div class="fee-btn-amount" style="opacity:0.3">캡슐 포함</div>
+        </button>`;
+      }
+      return `<button class="fee-btn disabled" style="background:${f.color}12;border-color:${f.color}40;">
+        <div class="fee-btn-label" style="color:${f.color}">✓ ${f.label}</div>
+        <div class="fee-btn-amount" style="color:${f.color};opacity:0.6">${fmtShort(f.amount)}</div>
+        <div class="fee-btn-sub" style="background:${f.color}22;color:${f.color}">필수</div>
+      </button>`;
+    }
+    const click = onToggle(f.key);
+    if (isChecked) {
+      return `<button class="fee-btn" onclick="${click}" style="background:${f.color}18;border-color:${f.color}66;">
+        <div class="fee-btn-label" style="color:${f.color}">✓ ${f.label}</div>
+        <div class="fee-btn-amount" style="color:${f.color};opacity:0.7">${fmtShort(f.amount)}</div>
+      </button>`;
+    }
+    return `<button class="fee-btn" onclick="${click}" style="background:rgba(255,255,255,0.02);border-color:var(--border);">
+      <div class="fee-btn-label" style="color:var(--text3)">${f.label}</div>
+      <div class="fee-btn-amount">${fmtShort(f.amount)}</div>
+    </button>`;
+  }).join('');
+}
+
 // Session
 function renderSession() {
   const container = document.getElementById('member-cards');
@@ -1061,58 +1141,36 @@ function renderSession() {
     return;
   }
 
-  container.innerHTML = getDisplayMembers().map(name => {
+  const displayMembers = getDisplayMembers();
+  const attending = displayMembers.filter(n => attendance[n]);
+
+  const chips = displayMembers.map(name => {
     const isAttend = !!attendance[name];
+    const esc = name.replace(/'/g, "\\'");
+    return `<button class="member-chip${isAttend?' selected':''}" onclick="toggleAttend('${esc}')">${pinnedSet.has(name)?'📌 ':''}${name}</button>`;
+  }).join('');
+
+  const cards = attending.map(name => {
     const items = feeItems[name] || {};
     const total = calcTotal(items);
     const isPaid = !!paidMap[name];
-    const hasCapsule = items.capsule2 || items.capsule3;
     const esc = name.replace(/'/g, "\\'");
-
-    const feeButtons = FEES.map(f => {
-      const isChecked = !!items[f.key];
-      const isRequired = REQUIRED_KEYS.has(f.key);
-      const isGameInCapsule = f.key === 'game' && hasCapsule;
-
-      if (isRequired) {
-        if (isGameInCapsule) {
-          return `<button class="fee-btn disabled" style="background:rgba(255,255,255,0.02);border-color:var(--border);">
-            <div class="fee-btn-label" style="color:var(--text3)">🎳 ${f.label}</div>
-            <div class="fee-btn-amount" style="opacity:0.3">캡슐 포함</div>
-          </button>`;
-        }
-        return `<button class="fee-btn disabled" style="background:${f.color}12;border-color:${f.color}40;">
-          <div class="fee-btn-label" style="color:${f.color}">✓ ${f.label}</div>
-          <div class="fee-btn-amount" style="color:${f.color};opacity:0.6">${fmtShort(f.amount)}</div>
-          <div class="fee-btn-sub" style="background:${f.color}22;color:${f.color}">필수</div>
-        </button>`;
-      }
-
-      if (isChecked) {
-        return `<button class="fee-btn" onclick="toggleFee('${esc}','${f.key}')" style="background:${f.color}18;border-color:${f.color}66;">
-          <div class="fee-btn-label" style="color:${f.color}">✓ ${f.label}</div>
-          <div class="fee-btn-amount" style="color:${f.color};opacity:0.7">${fmtShort(f.amount)}</div>
-        </button>`;
-      }
-      return `<button class="fee-btn" onclick="toggleFee('${esc}','${f.key}')" style="background:rgba(255,255,255,0.02);border-color:var(--border);">
-        <div class="fee-btn-label" style="color:var(--text3)">${f.label}</div>
-        <div class="fee-btn-amount">${fmtShort(f.amount)}</div>
-      </button>`;
-    }).join('');
-
+    const feeButtons = buildFeeGrid(name, items, key => `toggleFee('${esc}','${key}')`);
     return `
-    <div class="member-card${isAttend?' attending':''}">
-      <div class="member-top" onclick="toggleAttend('${esc}')">
-        <div class="toggle-track${isAttend?' checked':''}">${isAttend?'✓':''}</div>
+    <div class="member-card attending">
+      <div class="member-top">
         <div class="member-name">${name}</div>
-        ${isAttend ? `
-          <div class="member-amount${total>0?'':' zero'}">${fmt(total)}</div>
-          <button class="paid-badge${isPaid?' done':' unpaid'}" onclick="event.stopPropagation();togglePaid('${esc}')">${isPaid?'✓ 완료':'미납'}</button>
-        ` : ''}
+        <div class="member-amount${total>0?'':' zero'}">${fmt(total)}</div>
+        <button class="paid-badge${isPaid?' done':' unpaid'}" onclick="togglePaid('${esc}')">${isPaid?'✓ 완료':'미납'}</button>
       </div>
-      ${isAttend ? `<div class="fee-grid">${feeButtons}</div>` : ''}
+      <div class="fee-grid">${feeButtons}</div>
     </div>`;
   }).join('');
+
+  container.innerHTML = `
+    <div class="member-chips">${chips}</div>
+    ${attending.length > 0 ? cards : '<div style="text-align:center;padding:30px 0;color:var(--text3);font-size:13px">참석할 회원을 선택해주세요</div>'}
+  `;
 
   renderSummary();
 }
@@ -1387,6 +1445,9 @@ function onDragEnd(e) {
 }
 
 // History
+let editingId = null;
+let editData = null;
+
 function renderHistory() {
   const el = document.getElementById('history-list');
   if (history.length === 0) {
@@ -1399,44 +1460,14 @@ function renderHistory() {
     return;
   }
   el.innerHTML = history.map(session => {
-    const attendees = Object.keys(session.attendance).filter(k => session.attendance[k]);
-    const total = attendees.reduce((s,n) => s + calcTotal(session.fees[n]||{}), 0);
-    const paidTotal = attendees.filter(n=>session.paid[n]).reduce((s,n) => s + calcTotal(session.fees[n]||{}), 0);
-    const allPaid = paidTotal === total;
+    const src = (editingId === session.id && editData) ? editData : session;
+    const attendees = Object.keys(src.attendance).filter(k => src.attendance[k]);
+    const total = attendees.reduce((s,n) => s + calcTotal(src.fees[n]||{}), 0);
+    const paidTotal = attendees.filter(n=>src.paid[n]).reduce((s,n) => s + calcTotal(src.fees[n]||{}), 0);
+    const allPaid = total > 0 && paidTotal === total;
     const remaining = total - paidTotal;
-
-    // 종목별 합산 계산
-    const categoryTotals = FEES.map(f => {
-      let count = 0;
-      let sum = 0;
-      attendees.forEach(name => {
-        const items = session.fees[name] || {};
-        if (!items[f.key]) return;
-        const hasCapsule = items.capsule2 || items.capsule3;
-        if (f.key === 'game' && hasCapsule) return;
-        count++;
-        sum += f.amount;
-      });
-      return { ...f, count, sum };
-    }).filter(c => c.count > 0);
-
-    const categoryRows = categoryTotals.map(c =>
-      `<div class="history-row">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="fee-dot" style="background:${c.color};width:8px;height:8px;border-radius:50%;flex-shrink:0"></span>
-          <span style="font-size:14px;color:var(--text2);font-weight:500">${c.label}</span>
-          <span style="font-size:11px;color:var(--text3);font-weight:500">${c.count}명</span>
-        </div>
-        <span style="font-weight:700;font-size:14px;color:${c.color};font-variant-numeric:tabular-nums">${fmt(c.sum)}</span>
-      </div>`
-    ).join('');
-
-    const totalRow = `<div class="history-row" style="border-top:1px solid var(--border-active);margin-top:2px;padding-top:10px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:14px;color:var(--text);font-weight:700">합계</span>
-      </div>
-      <span style="font-weight:800;font-size:15px;color:var(--accent);font-variant-numeric:tabular-nums">${fmt(total)}</span>
-    </div>`;
+    const isEditing = editingId === session.id;
+    const bodyContent = isEditing ? renderHistoryEditBody(session) : renderHistoryViewBody(session, attendees, total);
 
     return `
     <div class="history-card">
@@ -1448,15 +1479,205 @@ function renderHistory() {
         <span class="history-status ${allPaid?'complete':'pending'}">
           ${allPaid ? '✓ 완납' : '미납 ' + fmt(remaining)}
         </span>
-        <button class="btn-del-history" onclick="event.stopPropagation();deleteHistory(${session.id})" title="삭제">🗑</button>
+        ${!isEditing ? `<button class="btn-del-history" onclick="event.stopPropagation();deleteHistory(${session.id})" title="삭제">🗑</button>` : ''}
         <span class="chevron" id="chev-${session.id}">▼</span>
       </div>
-      <div class="history-body" id="hbody-${session.id}">${categoryRows}${totalRow}</div>
+      <div class="history-body${isEditing?' editing':''}" id="hbody-${session.id}">${bodyContent}</div>
     </div>`;
   }).join('');
+
+  // 편집 중이면 자동으로 열기
+  if (editingId) {
+    const b = document.getElementById('hbody-' + editingId);
+    const c = document.getElementById('chev-' + editingId);
+    if (b) b.classList.add('open');
+    if (c) c.classList.add('open');
+  }
+}
+
+function renderHistoryViewBody(session, attendees, total) {
+  // 개인별 정산 내역
+  const memberRows = attendees.map(name => {
+    const items = session.fees[name] || {};
+    const t = calcTotal(items);
+    const paid = !!session.paid[name];
+    const hasCapsule = items.capsule2 || items.capsule3;
+    const tags = FEES.filter(f => {
+      if (!items[f.key]) return false;
+      if (f.key === 'game' && hasCapsule) return false;
+      return true;
+    }).map(f => `<span class="tag" style="background:${f.color}20;color:${f.color}">${f.label}</span>`).join('');
+    return `<div class="history-row">
+      <div>
+        <div style="font-size:14px;color:var(--text2);font-weight:500;display:flex;align-items:center;gap:6px">
+          <span style="font-size:11px">${paid?'✅':'⏳'}</span> ${name}
+        </div>
+        <div class="history-tags">${tags}</div>
+      </div>
+      <span style="font-weight:700;font-size:14px;color:${paid?'var(--green)':'var(--text)'};font-variant-numeric:tabular-nums">${fmt(t)}</span>
+    </div>`;
+  }).join('');
+
+  // 개인사이드 별도 리스트
+  const personalMembers = attendees.filter(n => (session.fees[n]||{}).personal);
+  let personalSection = '';
+  if (personalMembers.length > 0) {
+    personalSection = `<div class="history-group-title"><span class="fee-dot" style="background:#fbbf24;width:8px;height:8px;border-radius:50%"></span>개인사이드 ${personalMembers.length}명</div>` +
+      personalMembers.map(name =>
+        `<div class="history-row">
+          <span style="font-size:13px;color:var(--text2);font-weight:500">${name}</span>
+          <span style="font-weight:700;font-size:13px;color:#fbbf24;font-variant-numeric:tabular-nums">${fmt(20000)}</span>
+        </div>`).join('');
+  }
+
+  // 캡슐 별도 리스트
+  const capsuleMembers = attendees.filter(n => { const i = session.fees[n]||{}; return i.capsule2 || i.capsule3; });
+  let capsuleSection = '';
+  if (capsuleMembers.length > 0) {
+    capsuleSection = `<div class="history-group-title"><span class="fee-dot" style="background:#f87171;width:8px;height:8px;border-radius:50%"></span>캡슐 ${capsuleMembers.length}명</div>` +
+      capsuleMembers.map(name => {
+        const items = session.fees[name] || {};
+        const type = items.capsule2 ? '캡슐 2조' : '캡슐 3조';
+        const amount = items.capsule2 ? 52000 : 72000;
+        const color = items.capsule2 ? '#f87171' : '#fb7185';
+        return `<div class="history-row">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font-size:13px;color:var(--text2);font-weight:500">${name}</span>
+            <span class="tag" style="background:${color}20;color:${color}">${type}</span>
+          </div>
+          <span style="font-weight:700;font-size:13px;color:${color};font-variant-numeric:tabular-nums">${fmt(amount)}</span>
+        </div>`;
+      }).join('');
+  }
+
+  // 합계
+  const totalRow = `<div class="history-row" style="border-top:1px solid var(--border-active);margin-top:4px;padding-top:10px">
+    <span style="font-size:14px;color:var(--text);font-weight:700">합계</span>
+    <span style="font-weight:800;font-size:15px;color:var(--accent);font-variant-numeric:tabular-nums">${fmt(total)}</span>
+  </div>`;
+
+  // 수정 버튼
+  const editBtn = `<div style="padding-top:10px">
+    <button class="btn-primary" style="width:100%;padding:12px;font-size:14px" onclick="event.stopPropagation();enterHistoryEdit(${session.id})">✏️ 수정</button>
+  </div>`;
+
+  return memberRows + personalSection + capsuleSection + totalRow + editBtn;
+}
+
+function renderHistoryEditBody(session) {
+  const data = editData;
+  const attendees = Object.keys(data.attendance).filter(k => data.attendance[k]);
+  const total = attendees.reduce((s,n) => s + calcTotal(data.fees[n]||{}), 0);
+
+  // 회원 선택 칩
+  const chips = members.map(name => {
+    const isAttend = !!data.attendance[name];
+    const esc = name.replace(/'/g, "\\'");
+    return `<button class="member-chip${isAttend?' selected':''}" onclick="event.stopPropagation();toggleHistoryAttend(${session.id},'${esc}')">${name}</button>`;
+  }).join('');
+
+  // 참석자별 정산 카드
+  const cards = attendees.map(name => {
+    const items = data.fees[name] || {};
+    const t = calcTotal(items);
+    const isPaid = !!data.paid[name];
+    const esc = name.replace(/'/g, "\\'");
+    const feeButtons = buildFeeGrid(name, items, key => `event.stopPropagation();toggleHistoryFee(${session.id},'${esc}','${key}')`);
+    return `
+    <div class="member-card attending" style="margin-bottom:8px">
+      <div class="member-top">
+        <div class="member-name">${name}</div>
+        <div class="member-amount${t>0?'':' zero'}">${fmt(t)}</div>
+        <button class="paid-badge${isPaid?' done':' unpaid'}" onclick="event.stopPropagation();toggleHistoryPaid(${session.id},'${esc}')">${isPaid?'✓ 완료':'미납'}</button>
+      </div>
+      <div class="fee-grid">${feeButtons}</div>
+    </div>`;
+  }).join('');
+
+  return `
+    <div style="padding:8px 0 4px">
+      <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">참석 회원 선택</div>
+      <div class="history-edit-chips">${chips}</div>
+    </div>
+    ${cards}
+    <div class="history-row" style="border-top:1px solid var(--border-active);margin-top:4px;padding-top:10px">
+      <span style="font-size:14px;color:var(--text);font-weight:700">합계</span>
+      <span style="font-weight:800;font-size:15px;color:var(--accent);font-variant-numeric:tabular-nums">${fmt(total)}</span>
+    </div>
+    <div style="display:flex;gap:8px;padding-top:10px">
+      <button class="btn-primary" style="flex:1;padding:12px;font-size:14px" onclick="event.stopPropagation();saveHistoryEdit(${session.id})">💾 저장</button>
+      <button class="btn-secondary" style="padding:12px 18px;font-size:14px" onclick="event.stopPropagation();cancelHistoryEdit()">취소</button>
+    </div>`;
+}
+
+function enterHistoryEdit(id) {
+  const session = history.find(s => s.id === id);
+  if (!session) return;
+  editingId = id;
+  editData = {
+    attendance: { ...session.attendance },
+    fees: JSON.parse(JSON.stringify(session.fees)),
+    paid: { ...session.paid }
+  };
+  renderHistory();
+}
+
+function cancelHistoryEdit() {
+  editingId = null;
+  editData = null;
+  renderHistory();
+}
+
+function saveHistoryEdit(id) {
+  const idx = history.findIndex(s => s.id === id);
+  if (idx === -1) return;
+  history[idx].attendance = editData.attendance;
+  history[idx].fees = editData.fees;
+  history[idx].paid = editData.paid;
+  save('bowling_history', history);
+  editingId = null;
+  editData = null;
+  renderHistory();
+  showToast('💾', '수정 내용이 저장되었습니다');
+}
+
+function toggleHistoryAttend(id, name) {
+  if (!editData) return;
+  editData.attendance[name] = !editData.attendance[name];
+  if (!editData.attendance[name]) {
+    delete editData.fees[name];
+    delete editData.paid[name];
+  } else {
+    editData.fees[name] = { game:true, team:true, saving:true, personal:false, capsule2:false, capsule3:false };
+  }
+  updateHistoryEditBody(id);
+}
+
+function toggleHistoryFee(id, name, key) {
+  if (!editData || REQUIRED_KEYS.has(key)) return;
+  const items = editData.fees[name] || {};
+  items[key] = !items[key];
+  if (key === 'capsule2' && items.capsule2) items.capsule3 = false;
+  if (key === 'capsule3' && items.capsule3) items.capsule2 = false;
+  editData.fees[name] = items;
+  updateHistoryEditBody(id);
+}
+
+function toggleHistoryPaid(id, name) {
+  if (!editData) return;
+  editData.paid[name] = !editData.paid[name];
+  updateHistoryEditBody(id);
+}
+
+function updateHistoryEditBody(id) {
+  const session = history.find(s => s.id === id);
+  if (!session) return;
+  const body = document.getElementById('hbody-' + id);
+  if (body) body.innerHTML = renderHistoryEditBody(session);
 }
 
 function toggleHistory(id) {
+  if (editingId === id) return;
   const body = document.getElementById('hbody-' + id);
   const chev = document.getElementById('chev-' + id);
   const open = body.classList.toggle('open');
