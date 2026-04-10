@@ -899,6 +899,153 @@
   .history-edit-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
   .history-edit-chips .member-chip { padding: 6px 12px; font-size: 13px; }
 
+  /* ─── History Chart ─── */
+  .history-chart {
+    margin-top: 12px;
+    padding: 14px 14px 10px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 14px;
+  }
+  .history-chart-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text3);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .history-chart-title::before {
+    content: '';
+    display: block;
+    width: 3px;
+    height: 10px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .chart-row {
+    display: grid;
+    grid-template-columns: 60px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+  }
+  .chart-label {
+    font-size: 12px;
+    color: var(--text2);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chart-bar-wrap {
+    background: rgba(255,255,255,0.04);
+    border-radius: 6px;
+    height: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  .chart-bar {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    min-width: 2px;
+  }
+  .chart-value {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .chart-empty {
+    font-size: 11px;
+    color: var(--text3);
+    text-align: center;
+    padding: 8px 0;
+  }
+
+  /* ─── Required Fee Summary ─── */
+  .req-summary {
+    margin-top: 12px;
+    padding: 14px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 14px;
+  }
+  .req-summary-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text3);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .req-summary-title::before {
+    content: '';
+    display: block;
+    width: 3px;
+    height: 10px;
+    background: #8b5cf6;
+    border-radius: 2px;
+  }
+  .req-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .req-summary-row:last-of-type {
+    border-bottom: none;
+  }
+  .req-summary-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .req-summary-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+  .req-summary-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text3);
+    background: rgba(255,255,255,0.05);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .req-summary-amount {
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .req-summary-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-active);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .req-summary-total span:last-child {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
   ::-webkit-scrollbar { width: 0; }
 </style>
 </head>
@@ -1234,6 +1381,7 @@ function addMember() {
   input.value = '';
   input.blur();
   renderMemberList();
+  renderSession();
   showToast('✅', `${name} 추가 완료`);
 }
 
@@ -1488,6 +1636,65 @@ function renderHistoryViewBody(session, attendees, total) {
       }).join('');
   }
 
+  // 필수합산 내역 (게임비, 팀전비, 적립금)
+  let requiredSection = '';
+  if (attendees.length > 0) {
+    const gameCount = attendees.filter(n => { const i = session.fees[n]||{}; return i.game && !i.capsule2 && !i.capsule3; }).length;
+    const teamCount = attendees.filter(n => (session.fees[n]||{}).team).length;
+    const savingCount = attendees.filter(n => (session.fees[n]||{}).saving).length;
+    const gameTotal = gameCount * 12000;
+    const teamTotal = teamCount * 8000;
+    const savingTotal = savingCount * 2000;
+    const requiredTotal = gameTotal + teamTotal + savingTotal;
+    const items = [
+      { label: '게임비', count: gameCount, amount: gameTotal, color: '#3b82f6' },
+      { label: '팀전비', count: teamCount, amount: teamTotal, color: '#8b5cf6' },
+      { label: '적립금', count: savingCount, amount: savingTotal, color: '#34d399' },
+    ];
+    const rows = items.map(it =>
+      `<div class="req-summary-row">
+        <div class="req-summary-left">
+          <span class="fee-dot" style="background:${it.color}"></span>
+          <span class="req-summary-label">${it.label}</span>
+          <span class="req-summary-count">${it.count}명</span>
+        </div>
+        <span class="req-summary-amount" style="color:${it.color}">${fmt(it.amount)}</span>
+      </div>`
+    ).join('');
+    requiredSection = `<div class="req-summary">
+      <div class="req-summary-title">필수합산 내역</div>
+      ${rows}
+      <div class="req-summary-total">
+        <span>필수 소계</span>
+        <span>${fmt(requiredTotal)}</span>
+      </div>
+    </div>`;
+  }
+
+  // 참석자별 합산 금액 차트
+  let chartSection = '';
+  if (attendees.length > 0) {
+    const amounts = attendees.map(n => ({ name: n, amount: calcTotal(session.fees[n]||{}), paid: !!session.paid[n] }));
+    const maxAmount = Math.max(...amounts.map(a => a.amount), 1);
+    const sorted = [...amounts].sort((a, b) => b.amount - a.amount);
+    const chartRows = sorted.map(({ name, amount, paid }) => {
+      const pct = amount > 0 ? (amount / maxAmount) * 100 : 0;
+      const color = paid ? 'var(--green)' : 'var(--accent)';
+      const bg = paid ? 'linear-gradient(90deg, #10b981, #34d399)' : 'linear-gradient(90deg, #6366f1, #8b5cf6)';
+      return `<div class="chart-row">
+        <div class="chart-label">${paid?'✅':'⏳'} ${name}</div>
+        <div class="chart-bar-wrap">
+          <div class="chart-bar" style="width:${pct}%;background:${bg}"></div>
+        </div>
+        <div class="chart-value" style="color:${color}">${fmt(amount)}</div>
+      </div>`;
+    }).join('');
+    chartSection = `<div class="history-chart">
+      <div class="history-chart-title">📊 참석자별 합산 금액</div>
+      ${chartRows || '<div class="chart-empty">금액 정보가 없습니다</div>'}
+    </div>`;
+  }
+
   // 합계
   const totalRow = `<div class="history-row" style="border-top:1px solid var(--border-active);margin-top:4px;padding-top:10px">
     <span style="font-size:14px;color:var(--text);font-weight:700">합계</span>
@@ -1499,7 +1706,7 @@ function renderHistoryViewBody(session, attendees, total) {
     <button class="btn-primary" style="width:100%;padding:12px;font-size:14px" onclick="event.stopPropagation();enterHistoryEdit(${session.id})">✏️ 수정</button>
   </div>`;
 
-  return memberRows + personalSection + capsuleSection + totalRow + editBtn;
+  return memberRows + personalSection + capsuleSection + requiredSection + chartSection + totalRow + editBtn;
 }
 
 function renderHistoryEditBody(session) {
