@@ -1529,6 +1529,7 @@ function onDragEnd(e) {
 // History
 let editingId = null;
 let editData = null;
+let openHistoryIds = new Set();
 
 function renderHistory() {
   const el = document.getElementById('history-list');
@@ -1578,6 +1579,14 @@ function renderHistory() {
     if (b) { b.classList.add('open'); b.style.maxHeight = 'none'; }
     if (c) c.classList.add('open');
   }
+  // 이전에 열려 있던 카드 복원 (탭 전환 후에도 열림 상태 유지)
+  openHistoryIds.forEach(id => {
+    if (id === editingId) return;
+    const b = document.getElementById('hbody-' + id);
+    const c = document.getElementById('chev-' + id);
+    if (b) { b.classList.add('open'); b.style.maxHeight = 'none'; }
+    if (c) c.classList.add('open');
+  });
 }
 
 function renderHistoryViewBody(session, attendees, total) {
@@ -1851,6 +1860,7 @@ function toggleHistory(id) {
   const isOpen = body.classList.contains('open');
 
   if (isOpen) {
+    openHistoryIds.delete(id);
     // 닫기: max-height:none 상태일 수 있으므로 먼저 px 값으로 고정 후 0으로 애니메이션
     body.style.maxHeight = body.scrollHeight + 'px';
     void body.offsetHeight; // reflow 강제
@@ -1864,6 +1874,7 @@ function toggleHistory(id) {
       }
     });
   } else {
+    openHistoryIds.add(id);
     // 열기: CSS 애니메이션(0→5000px) 후 max-height를 none으로 해제해 잘림 방지
     body.classList.add('open');
     chev.classList.add('open');
@@ -1880,6 +1891,7 @@ async function deleteHistory(id) {
   const ok = await showConfirm('기록 삭제', '이 회차 기록을 삭제할까요?', '삭제', true);
   if (!ok) return;
   history = history.filter(s => s.id !== id);
+  openHistoryIds.delete(id);
   save('bowling_history', history);
   renderHistory();
   showToast('🗑', '기록 삭제됨');
