@@ -670,7 +670,7 @@
     transition: max-height 0.35s cubic-bezier(0.22, 1, 0.36, 1), padding 0.35s;
   }
   .history-body.open {
-    max-height: 5000px;
+    max-height: 5000px; /* JS toggleHistory will override to 'none' after animation */
     padding: 8px 14px 10px;
   }
   .history-row {
@@ -895,7 +895,7 @@
     margin-top: 4px;
   }
   .history-group-title:first-child { border-top: none; margin-top: 0; }
-  .history-body.open.editing { max-height: 10000px; }
+  /* .history-body.open.editing max-height handled by JS */
   .history-edit-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
   .history-edit-chips .member-chip { padding: 6px 12px; font-size: 13px; }
 
@@ -1571,11 +1571,11 @@ function renderHistory() {
     </div>`;
   }).join('');
 
-  // 편집 중이면 자동으로 열기
+  // 편집 중이면 자동으로 열기 (애니메이션 없이 즉시 전체 표시)
   if (editingId) {
     const b = document.getElementById('hbody-' + editingId);
     const c = document.getElementById('chev-' + editingId);
-    if (b) b.classList.add('open');
+    if (b) { b.classList.add('open'); b.style.maxHeight = 'none'; }
     if (c) c.classList.add('open');
   }
 }
@@ -1848,8 +1848,32 @@ function toggleHistory(id) {
   if (editingId === id) return;
   const body = document.getElementById('hbody-' + id);
   const chev = document.getElementById('chev-' + id);
-  const open = body.classList.toggle('open');
-  chev.classList.toggle('open', open);
+  const isOpen = body.classList.contains('open');
+
+  if (isOpen) {
+    // 닫기: max-height:none 상태일 수 있으므로 먼저 px 값으로 고정 후 0으로 애니메이션
+    body.style.maxHeight = body.scrollHeight + 'px';
+    void body.offsetHeight; // reflow 강제
+    body.classList.remove('open');
+    body.style.maxHeight = '0px';
+    chev.classList.remove('open');
+    body.addEventListener('transitionend', function handler(e) {
+      if (e.propertyName === 'max-height') {
+        body.style.maxHeight = '';
+        body.removeEventListener('transitionend', handler);
+      }
+    });
+  } else {
+    // 열기: CSS 애니메이션(0→5000px) 후 max-height를 none으로 해제해 잘림 방지
+    body.classList.add('open');
+    chev.classList.add('open');
+    body.addEventListener('transitionend', function handler(e) {
+      if (e.propertyName === 'max-height') {
+        if (body.classList.contains('open')) body.style.maxHeight = 'none';
+        body.removeEventListener('transitionend', handler);
+      }
+    });
+  }
 }
 
 async function deleteHistory(id) {
